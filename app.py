@@ -130,7 +130,6 @@ def home():
         result=result
     )
 
-
 @app.route("/download_excel", methods=["POST"])
 def download_excel():
     records_json = request.form.get("records_json", "[]")
@@ -140,25 +139,85 @@ def download_excel():
     except Exception:
         records = []
 
+    columns_order = [
+        "Candidate Name",
+        "Email",
+        "Phone",
+        "Applied Role",
+        "Resume Score",
+        "Recommendation",
+        "Matched Skills",
+        "Missing Skills"
+    ]
+
     if len(records) == 0:
         records = [{
             "Candidate Name": "No records",
             "Email": "",
             "Phone": "",
             "Applied Role": "",
-            "Matched Skills": "",
-            "Missing Skills": "",
             "Resume Score": "",
             "Recommendation": "",
-            "Resume Text": ""
+            "Matched Skills": "",
+            "Missing Skills": ""
         }]
 
     df = pd.DataFrame(records)
+
+    for col in columns_order:
+        if col not in df.columns:
+            df[col] = ""
+
+    df = df[columns_order]
 
     output = BytesIO()
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         df.to_excel(writer, index=False, sheet_name="HR Report")
+
+        worksheet = writer.sheets["HR Report"]
+
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+        header_fill = PatternFill(start_color="1B5E20", end_color="1B5E20", fill_type="solid")
+        header_font = Font(color="FFFFFF", bold=True)
+
+        thin_border = Border(
+            left=Side(style="thin"),
+            right=Side(style="thin"),
+            top=Side(style="thin"),
+            bottom=Side(style="thin")
+        )
+
+        column_widths = {
+            "A": 25,
+            "B": 32,
+            "C": 18,
+            "D": 32,
+            "E": 15,
+            "F": 28,
+            "G": 55,
+            "H": 55
+        }
+
+        for col_letter, width in column_widths.items():
+            worksheet.column_dimensions[col_letter].width = width
+
+        for cell in worksheet[1]:
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.border = thin_border
+
+        for row in worksheet.iter_rows(min_row=2):
+            for cell in row:
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+                cell.border = thin_border
+
+        for row_number in range(2, worksheet.max_row + 1):
+            worksheet.row_dimensions[row_number].height = 70
+
+        worksheet.freeze_panes = "A2"
 
     output.seek(0)
 
